@@ -81,6 +81,10 @@ export interface LightingLightOptions {
 	readonly intensity?: number;
 	readonly position?: Vec3;
 	readonly attachTo?: "camera" | "scene";
+	/** PointLight falloff exponent. Set to 0 for v1-style non-attenuating camera lights. */
+	readonly decay?: number;
+	/** PointLight cutoff distance (0 means unlimited). */
+	readonly distance?: number;
 	readonly castShadow?: boolean;
 	readonly target?: Vec3;
 	readonly shadow?: {
@@ -221,6 +225,8 @@ export interface RendererOptions {
 
 	/** "live" runs an animation loop; "demand" renders on request/manual render. Defaults to "live". */
 	readonly mode?: RenderMode;
+	/** FPS cap for live mode. Defaults to unlimited (display refresh via requestAnimationFrame). */
+	readonly maxFps?: number | null;
 	readonly width?: number;
 	readonly height?: number;
 	readonly fov?: number;
@@ -249,7 +255,6 @@ export interface RendererOptions {
 	readonly powerPreference?: WebGLPowerPreference;
 	readonly updateStyle?: boolean;
 
-	readonly maxFps?: number;
 	readonly assetTimeoutMs?: number;
 }
 
@@ -276,7 +281,7 @@ interface ResolvedRendererOptions {
 	readonly preserveDrawingBuffer: boolean;
 	readonly powerPreference: WebGLPowerPreference;
 	readonly updateStyle: boolean;
-	readonly maxFps: number;
+	readonly maxFps: number | null;
 	readonly assetTimeoutMs: number;
 }
 
@@ -305,8 +310,8 @@ export function resolveRendererOptions(
 		throw new RangeError(`Invalid pixelRatio ${options.pixelRatio}`);
 	}
 
-	const maxFps = options.maxFps ?? 60;
-	if (!(maxFps > 0) || !Number.isFinite(maxFps)) {
+	const maxFps = options.maxFps ?? null;
+	if (maxFps !== null && (!(maxFps > 0) || !Number.isFinite(maxFps))) {
 		throw new RangeError(`Invalid maxFps ${maxFps}`);
 	}
 
@@ -377,34 +382,55 @@ function resolveShadows(
 	};
 }
 
+// Three r155+ uses physically-based light units and point-light decay.
+// Multiplying legacy intensities by PI and disabling point-light attenuation
+// reproduces the look of the v1 renderer (Three 0.152 LEGACY_LIGHTS).
+const LEGACY_LIGHT_SCALE = Math.PI;
+
 function resolveLighting(setting: LightingSetting): ResolvedLighting {
 	if (typeof setting === "string") {
 		switch (setting) {
 			case "none":
 				return { ambient: { color: 0xffffff, intensity: 0 }, lights: [] };
 			case "flat":
-				return { ambient: { color: 0xffffff, intensity: 1 }, lights: [] };
+				return {
+					ambient: {
+						color: 0xffffff,
+						intensity: LEGACY_LIGHT_SCALE,
+					},
+					lights: [],
+				};
 			case "portrait":
 				return {
-					ambient: { color: 0xffffff, intensity: 0.1 },
+					ambient: {
+						color: 0xffffff,
+						intensity: 0.1 * LEGACY_LIGHT_SCALE,
+					},
 					lights: [
 						{
 							type: "point",
 							color: 0xffffff,
-							intensity: 0.9,
+							intensity: 0.9 * LEGACY_LIGHT_SCALE,
 							attachTo: "camera",
+							decay: 0,
+							distance: 0,
 						},
 					],
 				};
 			case "studio":
 				return {
-					ambient: { color: 0xffffff, intensity: 0.4 },
+					ambient: {
+						color: 0xffffff,
+						intensity: 0.4 * LEGACY_LIGHT_SCALE,
+					},
 					lights: [
 						{
 							type: "point",
 							color: 0xffffff,
-							intensity: 1,
+							intensity: LEGACY_LIGHT_SCALE,
 							attachTo: "camera",
+							decay: 0,
+							distance: 0,
 						},
 					],
 				};
@@ -502,6 +528,10 @@ function setupLighting(
 			spec.type === "directional"
 				? new DirectionalLight(spec.color ?? 0xffffff, spec.intensity ?? 1)
 				: new PointLight(spec.color ?? 0xffffff, spec.intensity ?? 1);
+		if (light instanceof PointLight) {
+			if (spec.decay !== undefined) light.decay = spec.decay;
+			if (spec.distance !== undefined) light.distance = spec.distance;
+		}
 		light.position.set(...(spec.position ?? [0, 0, 0]));
 
 		const attachTo = spec.attachTo ?? "scene";
@@ -635,7 +665,7 @@ export class MantleRenderer implements Disposable {
 		this.surface = surface;
 		this.width = config.width;
 		this.height = config.height;
-		this.minIntervalMs = 1000 / config.maxFps;
+		this.minIntervalMs = config.maxFps === null ? 0 : 1000 / config.maxFps;
 
 		// Register surface first so it is disposed last (LIFO).
 		this.scope.defer(() => surface.dispose());
@@ -1363,11 +1393,14 @@ export class MantleRenderer implements Disposable {
 		}
 
 		let wait = 0;
-		if (this.running && this.lastLoopFrameMs !== null) {
-			wait = Math.max(
-				0,
-				this.minIntervalMs - (performance.now() - this.lastLoopFrameMs),
-			);
+		if (this.running) {
+			// Without rAF there is no display refresh to limit us; use a 60 Hz
+			// fallback when uncapped so Node timers don't spin at 100%.
+			const interval = this.minIntervalMs > 0 ? this.minIntervalMs : 1000 / 60;
+			wait =
+				this.lastLoopFrameMs === null
+					? 0
+					: Math.max(0, interval - (performance.now() - this.lastLoopFrameMs));
 		}
 		this.timerId = setTimeout(this.onTimer, wait);
 	}
@@ -1388,6 +1421,7 @@ export class MantleRenderer implements Disposable {
 
 	private processFrame(timeMs: number): void {
 		if (
+			this.minIntervalMs > 0 &&
 			this.running &&
 			this.lastLoopFrameMs !== null &&
 			timeMs - this.lastLoopFrameMs + 0.5 < this.minIntervalMs

@@ -63,9 +63,10 @@ await renderer.dispose();
 
 ### First-class helpers
 
-- `lighting`: `"none" | "flat" | "portrait" | "studio"` or custom `{ ambient, lights }` (point/directional/ambient, camera-attached, shadow configuration).
+- `lighting`: `"none" | "flat" | "portrait" | "studio"` or custom `{ ambient, lights }` (point/directional/ambient, camera-attached, shadow configuration, point `decay`/`distance`). Presets are calibrated for Three.js physical light units; when migrating raw v1 intensities, multiply by `Math.PI` and use `decay: 0` for non-attenuating camera point lights.
 - `ground: { y, size, opacity }` — library-managed shadow catcher.
 - `controls`: typed `renderer.controls` OrbitControls instance, with optional initial settings.
+- Live rendering is uncapped by default (limited by `requestAnimationFrame`/display refresh); set `maxFps` to a positive number for an explicit cap.
 - Player parts: `player.getPart(id).setRotation(x, y, z)`; built-in `"idle"` animation.
 - Back equipment: `player.setBackEquipment("none" | "cloak" | "elytra" | "both")`.
 - Accessories: `setOffset`, `setScale`, `setMirror`, `setFrames`, `setFrame`, `play`, `pause`, `replaceTexture`, `textureNames`, `setShadowOptions`, `bounds`.

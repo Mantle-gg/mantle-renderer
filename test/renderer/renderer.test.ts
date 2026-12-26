@@ -131,7 +131,9 @@ describe("resolveRendererOptions", () => {
 		expect(resolved.lighting).toBe("portrait");
 		expect(resolved.ground).toBe(false);
 		expect(resolved.maxPixelRatio).toBe(2);
-		expect(resolved.maxFps).toBe(60);
+		expect(resolved.maxFps).toBeNull();
+		expect(resolveRendererOptions({ maxFps: 144 }).maxFps).toBe(144);
+		expect(resolveRendererOptions({ maxFps: null }).maxFps).toBeNull();
 
 		const options = resolveRendererOptions({
 			width: 100,
@@ -462,6 +464,60 @@ describe("MantleRenderer (Node WebGL2)", () => {
 		await new Promise<void>((resolve) => setTimeout(resolve, 50));
 		expect(frames).toBe(count);
 		await renderer.dispose();
+	});
+
+	it("calibrates lighting presets for physical lights and supports point decay/distance", async () => {
+		const white = solidImage(16, 16, [255, 255, 255, 255]);
+		for (const preset of ["flat", "portrait", "studio"] as const) {
+			const { renderer, platform } = await createRenderer({
+				lighting: preset,
+				antialias: "none",
+			});
+			const model = await renderer.createModel(cubeSpec(), {
+				textures: { tex: white },
+			});
+			renderer.frame(model, { margin: 1 });
+			const image = await renderer.capture({ width: 24, height: 24 });
+			const decoded = await platform.decodeImage(image.bytes);
+			const center = centerPixel(decoded);
+			expect(
+				Math.min(center[0], center[1], center[2]),
+				`preset ${preset}`,
+			).toBeGreaterThan(180);
+			await renderer.dispose();
+		}
+
+		const makeDecayRenderer = async (decay: number) => {
+			const { renderer, platform } = await createRenderer({
+				antialias: "none",
+				lighting: {
+					ambient: { intensity: 0 },
+					lights: [
+						{
+							type: "point",
+							intensity: Math.PI * 5,
+							position: [0, 0, -10],
+							attachTo: "scene",
+							decay,
+							distance: 0,
+						},
+					],
+				},
+			});
+			const model = await renderer.createModel(cubeSpec(), {
+				textures: { tex: white },
+			});
+			renderer.frame(model, { margin: 1 });
+			const image = await renderer.capture({ width: 16, height: 16 });
+			const center = centerPixel(await platform.decodeImage(image.bytes));
+			await renderer.dispose();
+			return center;
+		};
+
+		const noDecay = await makeDecayRenderer(0);
+		const physicalDecay = await makeDecayRenderer(2);
+		expect(noDecay[0]).toBeGreaterThan(200);
+		expect(physicalDecay[0]).toBeLessThan(150);
 	});
 
 	it("supports composer FXAA/bloom and shadow/ground lighting paths", async () => {
