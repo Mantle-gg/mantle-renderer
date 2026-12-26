@@ -744,7 +744,7 @@ export class MantleRenderer implements Disposable {
 				// follow this dynamic import statically.
 				const nodePlatformSpecifier = "../platform/node.js";
 				const nodePlatform = (await import(
-					/* @vite-ignore */ nodePlatformSpecifier
+					/* webpackIgnore: true */ /* @vite-ignore */ nodePlatformSpecifier
 				)) as typeof import("../platform/node.js");
 				platform = nodePlatform.createNodePlatform();
 			}

@@ -231,22 +231,36 @@ export class NodePlatform implements Platform {
 	}
 
 	private async loadCanvasApi(): Promise<CanvasApi> {
-		this.canvasApiPromise ??= import("canvas").then((module) => {
-			const candidate = module as unknown as {
-				createCanvas?: CanvasApi["createCanvas"];
-				default?: CanvasApi;
-			};
-			if (candidate.createCanvas) return candidate as CanvasApi;
-			if (candidate.default) return candidate.default;
-			throw new Error("Could not load the canvas module");
-		});
+		if (!this.canvasApiPromise) {
+			this.canvasApiPromise = loadOptionalModule<unknown>("canvas")
+				.then((module) => {
+					const candidate = module as {
+						createCanvas?: CanvasApi["createCanvas"];
+						default?: CanvasApi;
+					};
+					if (candidate.createCanvas) return candidate as CanvasApi;
+					if (candidate.default) return candidate.default;
+					throw new Error(
+						'Optional dependency "canvas" did not export createCanvas.',
+					);
+				})
+				.catch((error: unknown) => {
+					this.canvasApiPromise = null;
+					throw error;
+				});
+		}
 		return this.canvasApiPromise;
 	}
 
 	private async loadWebglApi(): Promise<WebGlNodeApi> {
-		this.webglApiPromise ??= import("webgl-node" as string).then(
-			(module) => module as unknown as WebGlNodeApi,
-		);
+		if (!this.webglApiPromise) {
+			this.webglApiPromise = loadOptionalModule<WebGlNodeApi>(
+				"webgl-node",
+			).catch((error: unknown) => {
+				this.webglApiPromise = null;
+				throw error;
+			});
+		}
 		return this.webglApiPromise;
 	}
 
@@ -259,4 +273,23 @@ export class NodePlatform implements Platform {
 
 export function createNodePlatform(): NodePlatform {
 	return new NodePlatform();
+}
+
+/**
+ * Loads an optional native peer at runtime without letting bundlers (Webpack,
+ * Vite, Rollup) resolve or bundle it at build time. This keeps optional Node
+ * dependencies out of server bundles that mark them external or that don't
+ * render with Mantle.
+ */
+async function loadOptionalModule<T>(packageName: string): Promise<T> {
+	try {
+		return (await import(
+			/* webpackIgnore: true */ /* @vite-ignore */ packageName
+		)) as T;
+	} catch (cause) {
+		throw new Error(
+			`Optional dependency "${packageName}" is required for Node rendering. Install it with: npm install ${packageName}`,
+			{ cause },
+		);
+	}
 }
