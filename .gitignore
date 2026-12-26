@@ -1,6 +1,4 @@
 node_modules/
 dist/
-cjs/
-esm/
 *.tgz
 dev-server/test.png

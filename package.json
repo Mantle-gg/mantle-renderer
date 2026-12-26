@@ -1,49 +1,61 @@
 {
-  "name": "mantle-renderer",
-  "version": "1.6.7",
-  "description": "A Minecraft-focused WebGL powered 3D renderer built for both the browser and server.",
-  "main": "cjs/Index.js",
-  "type": "module",
-  "scripts": {
-    "rimraf": "./node_modules/rimraf/bin.js",
-    "clean": "rimraf cjs/ && rimraf esm/",
-    "build": "npm run clean && npm run build:cjs && npm run build:esm",
-    "build:cjs": "tsc --module commonjs --outDir cjs/ && echo {\"type\": \"commonjs\"} > cjs/package.json",
-    "build:esm": "tsc --module es2022 --outDir esm/ && echo {\"type\": \"module\"} > esm/package.json",
-    "i": "npm install && npm --prefix dev-client install",
-    "check": "tsc --noEmit",
-    "push": "npm run build && npm publish",
-    "pack": "npm run build && npm pack",
-    "dev:client": "npm --prefix dev-client run dev",
-    "dev:server": "tsx ./dev-server/main.ts",
-    "test:memory": "tsx ./tests/memoryLeak/MemoryLeak.ts",
-    "test:xvfb": "xvfb-run -s \"-ac -screen 0 1280x1024x24\" npm run dev:server"
-  },
-  "exports": {
-    "require": "./cjs/Index.js",
-    "import": "./esm/Index.js"
-  },
-  "keywords": [
-    "Minecraft",
-    "3d",
-    "Renderer",
-    "Three"
-  ],
-  "author": "eyezah, AuraSide",
-  "license": "MIT",
-  "devDependencies": {
-    "@types/gl": "^6.0.2",
-    "@types/node": "^24.9.1",
-    "@types/three": "^0.152.0",
-    "chalk": "^5.2.0",
-    "rimraf": "^5.0.1",
-    "tsx": "^4.20.3",
-    "typescript": "^5.0.4"
-  },
-  "dependencies": {
-    "canvas": "^3.2.3",
-    "gl": "^8.1.6",
-    "sharp": "^0.34.5",
-    "three": "^0.152.2"
-  }
+	"name": "mantle-renderer",
+	"version": "2.0.0",
+	"type": "module",
+	"sideEffects": false,
+	"engines": {
+		"node": ">=22.12"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/main.js",
+	"types": "./dist/main.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/main.d.ts",
+			"import": "./dist/main.js",
+			"default": "./dist/main.js"
+		},
+		"./node": {
+			"types": "./dist/node.d.ts",
+			"import": "./dist/node.js",
+			"default": "./dist/node.js"
+		}
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"build": "tsc -p tsconfig.build.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@types/three": "^0.188.0"
+	},
+	"peerDependencies": {
+		"canvas": "^3.2.5 || ^4.0.0-rc.5",
+		"three": "^0.188.0",
+		"webgl-node": "^1.7.1"
+	},
+	"peerDependenciesMeta": {
+		"canvas": {
+			"optional": true
+		},
+		"webgl-node": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@types/node": "^22",
+		"@vitest/browser-playwright": "^5.1.2",
+		"@vitest/coverage-v8": "^5.1.2",
+		"canvas": "^4.0.0-rc5",
+		"playwright": "^1.66.1",
+		"prettier": "^3.10.3",
+		"three": "^0.188.0",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2",
+		"webgl-node": "^1.7.1"
+	}
 }
