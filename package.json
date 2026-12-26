@@ -28,7 +28,8 @@
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
 		"build": "tsc -p tsconfig.build.json",
-		"test": "vitest run"
+		"test": "vitest run",
+		"prepare": "npm run build"
 	},
 	"dependencies": {
 		"@types/three": "^0.188.0"
